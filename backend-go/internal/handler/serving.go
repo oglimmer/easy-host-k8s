@@ -42,12 +42,21 @@ func NewServingHandler(svc *service.ContentService, unlocker *crypto.Unlocker, p
 	return &ServingHandler{svc: svc, unlocker: unlocker, prompt: prompt, secureCookies: secureCookies}
 }
 
+// ServeIndex sends /s/{slug} to /s/{slug}/, so relative links in the page
+// (e.g. "site.js") resolve inside the content and not next to it.
 func (h *ServingHandler) ServeIndex(w http.ResponseWriter, r *http.Request) {
-	h.serveFile(w, r, chi.URLParam(r, "slug"), "index.html")
+	target := contentPath(chi.URLParam(r, "slug")) + "/"
+	if r.URL.RawQuery != "" {
+		target += "?" + r.URL.RawQuery
+	}
+	http.Redirect(w, r, target, http.StatusMovedPermanently)
 }
 
 func (h *ServingHandler) ServeFile(w http.ResponseWriter, r *http.Request) {
 	filePath := chi.URLParam(r, "*")
+	if filePath == "" || strings.HasSuffix(filePath, "/") {
+		filePath += "index.html"
+	}
 	if strings.Contains(filePath, "..") {
 		http.Error(w, "Forbidden", http.StatusForbidden)
 		return

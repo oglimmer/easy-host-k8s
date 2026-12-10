@@ -1,10 +1,12 @@
 package handler
 
 import (
+	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 
+	"github.com/go-chi/chi/v5"
 	"github.com/gorilla/sessions"
 )
 
@@ -97,4 +99,19 @@ func testWebHandler(t *testing.T) *WebHandler {
 	store := sessions.NewCookieStore([]byte("test-session-secret-32-bytes-ok!"))
 	// The unlock prompt needs neither the content service nor the user store.
 	return NewWebHandler(nil, nil, store, "../../templates", 0, false, nil, "", "http://localhost")
+}
+
+func TestServeIndexRedirectsToTrailingSlash(t *testing.T) {
+	r := chi.NewRouter()
+	r.Get("/s/{slug}", (&ServingHandler{}).ServeIndex)
+	for in, want := range map[string]string{
+		"/s/my-page":     "/s/my-page/",
+		"/s/my-page?x=1": "/s/my-page/?x=1",
+	} {
+		w := httptest.NewRecorder()
+		r.ServeHTTP(w, httptest.NewRequest("GET", in, nil))
+		if w.Code != http.StatusMovedPermanently || w.Header().Get("Location") != want {
+			t.Errorf("%s: got %d %q, want 301 %q", in, w.Code, w.Header().Get("Location"), want)
+		}
+	}
 }
